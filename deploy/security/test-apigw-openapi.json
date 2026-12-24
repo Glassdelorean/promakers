@@ -1,0 +1,300 @@
+{
+  "openapi": "3.0.0",
+  "info": {
+    "title": "ProMakers leads edge — TEST ONLY, validate-only",
+    "version": "0.1.0-test",
+    "description": "Non-deployable reference specification. Keep every TEST placeholder unchanged in the repository."
+  },
+  "x-promakers-test-only": {
+    "schema_version": 1,
+    "environment": "test",
+    "mode": "validate-only",
+    "deployment_allowed": false,
+    "trusted_source_ip": "requestContext.http.sourceIp",
+    "client_ip_headers_are_untrusted": true
+  },
+  "x-yc-apigateway": {
+    "ignoreTrailingSlashes": false,
+    "smartWebSecurity": {
+      "securityProfileId": "__TEST_SWS_SECURITY_PROFILE_ID__"
+    }
+  },
+  "paths": {
+    "/v1/leads": {
+      "post": {
+        "operationId": "submitTestLead",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-4[0-9A-Fa-f]{3}-[89ABab][0-9A-Fa-f]{3}-[0-9A-Fa-f]{12}$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Content-Type",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 100
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeadRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Lead accepted or idempotent result replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Request is being processed"
+          },
+          "400": {
+            "description": "Invalid request or OpenAPI validation failure"
+          },
+          "403": {
+            "description": "Origin or SmartCaptcha rejected"
+          },
+          "409": {
+            "description": "Idempotency or CAPTCHA replay conflict"
+          },
+          "413": {
+            "description": "Body too large"
+          },
+          "415": {
+            "description": "Content-Type is not application/json"
+          },
+          "422": {
+            "description": "Application-level field validation failed"
+          },
+          "429": {
+            "description": "SWS ARL or application rate limit exceeded"
+          },
+          "500": {
+            "description": "Internal error"
+          },
+          "502": {
+            "description": "Lark rejected the request"
+          },
+          "503": {
+            "description": "Temporary dependency failure or unknown Lark outcome"
+          }
+        },
+        "x-yc-apigateway-validator": {
+          "validateRequestBody": true,
+          "validateRequestParameters": true
+        },
+        "x-yc-apigateway-integration": {
+          "type": "cloud_functions",
+          "function_id": "__TEST_LEADS_FUNCTION_ID__",
+          "tag": "test",
+          "service_account_id": "__TEST_API_GW_INVOKER_SA_ID__",
+          "payload_format_version": "2.0"
+        }
+      },
+      "options": {
+        "operationId": "preflightTestLead",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Origin",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "in": "header",
+            "name": "Access-Control-Request-Method",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "POST"
+              ]
+            }
+          },
+          {
+            "in": "header",
+            "name": "Access-Control-Request-Headers",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "CORS preflight accepted by the application"
+          },
+          "400": {
+            "description": "Invalid preflight"
+          },
+          "403": {
+            "description": "Origin is not allowed"
+          }
+        },
+        "x-yc-apigateway-validator": {
+          "validateRequestBody": false,
+          "validateRequestParameters": true
+        },
+        "x-yc-apigateway-integration": {
+          "type": "cloud_functions",
+          "function_id": "__TEST_LEADS_FUNCTION_ID__",
+          "tag": "test",
+          "service_account_id": "__TEST_API_GW_INVOKER_SA_ID__",
+          "payload_format_version": "2.0"
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LeadRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fields",
+          "captcha_token",
+          "consent"
+        ],
+        "properties": {
+          "fields": {
+            "$ref": "#/components/schemas/LeadFields"
+          },
+          "captcha_token": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "consent": {
+            "$ref": "#/components/schemas/Consent"
+          }
+        }
+      },
+      "LeadFields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "company",
+          "email",
+          "phone",
+          "message"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "company": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "email": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 320
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        }
+      },
+      "Consent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accepted",
+          "policy_version",
+          "locale"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "policy_version": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "locale": {
+            "type": "string",
+            "enum": [
+              "ru",
+              "en",
+              "zh"
+            ]
+          }
+        }
+      },
+      "LeadResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ok",
+          "leadId",
+          "recordId",
+          "requestId"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "leadId": {
+            "type": "string"
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

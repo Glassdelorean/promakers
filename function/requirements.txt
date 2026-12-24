@@ -1,0 +1,3 @@
+# Direct runtime pin. Produce and approve a complete transitive/hash lock in the
+# controlled release environment; no unverified hashes are stored here.
+ydb[yc]==3.40.0

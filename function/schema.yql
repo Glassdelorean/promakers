@@ -1,0 +1,51 @@
+-- Apply once to a dedicated test database before production rollout.
+-- expire_at is the retention deadline; TTL deletion itself is asynchronous.
+
+CREATE TABLE `form_idempotency` (
+    idempotency_key Utf8,
+    request_hash Utf8,
+    status Utf8,
+    lease_expires_at_ms Int64,
+    attempt_count Int64,
+    fencing_token Int64,
+    captcha_token_hash Utf8,
+    captcha_valid Bool,
+    lead_id Utf8,
+    lark_client_token Utf8,
+    record_id Utf8,
+    response_json Utf8,
+    error_status Int64,
+    error_code Utf8,
+    created_at Timestamp,
+    updated_at Timestamp,
+    expire_at Timestamp,
+    PRIMARY KEY (idempotency_key)
+) WITH (
+    TTL = Interval("PT1M") ON expire_at
+);
+
+CREATE TABLE `form_captcha_receipts` (
+    token_hash Utf8,
+    owner_key Utf8,
+    owner_fencing_token Int64,
+    status Utf8,
+    lease_expires_at_ms Int64,
+    created_at Timestamp,
+    updated_at Timestamp,
+    expire_at Timestamp,
+    PRIMARY KEY (token_hash)
+) WITH (
+    TTL = Interval("PT1M") ON expire_at
+);
+
+CREATE TABLE `form_rate_counters` (
+    scope Utf8,
+    window_seconds Int64,
+    subject_hash Utf8,
+    window_start Int64,
+    `count` Int64,
+    expire_at Timestamp,
+    PRIMARY KEY (scope, window_seconds, subject_hash, window_start)
+) WITH (
+    TTL = Interval("PT1M") ON expire_at
+);

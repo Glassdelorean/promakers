@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "environment": "test",
+  "public_files": [
+    "index.html",
+    "404.html",
+    "privacy.html",
+    "favicon.ico",
+    "assets/css/style.css",
+    "assets/js/i18n.js",
+    "assets/js/main.js",
+    "assets/img/apple-touch-icon.png",
+    "assets/img/favicon-32.png",
+    "assets/img/logo-full.png",
+    "assets/img/logo-mark.png",
+    "assets/img/qr-site.png"
+  ],
+  "form_endpoint_source": "assets/js/main.js",
+  "forbidden_form_endpoints": [
+    "https://functions.yandexcloud.net/d4el0gcapklb2jk5gsj3"
+  ],
+  "allowed_test_form_endpoints": [
+    "https://functions.yandexcloud.net/d4ci0000000000000000",
+    "https://d5d0000000000000000.apigw.yandexcloud.net/v1/leads",
+    "https://d5d1t4k5sv7jqia682ej.pzzsjmlr.apigw.yandexcloud.net/v1/leads"
+  ],
+  "production_hosts": [
+    "promakers.pro",
+    "www.promakers.pro"
+  ],
+  "forbidden_paths": [
+    "products.html",
+    "function/index.py",
+    "function/func1.py",
+    "function/func2.py",
+    "function/README.md",
+    "download/index.html",
+    "download/Git-2.56.1-64-bit.exe",
+    "test-form.json",
+    "README.md",
+    "LICENSE",
+    "style.css",
+    "logo.png",
+    "logo2.png",
+    ".github/workflows/deploy.yml",
+    ".github/workflows/ci.yml",
+    "deploy/test-release.json",
+    "deploy/policy.json"
+  ],
+  "max_file_bytes": 5000000,
+  "max_total_bytes": 20000000
+}

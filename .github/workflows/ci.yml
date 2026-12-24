@@ -1,0 +1,64 @@
+name: Static site checks
+
+# Existing action tags are intentionally unchanged: full-SHA pins require external verification.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: promakers-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check policy synchronization and version bump
+        env:
+          POLICY_BASE_REF: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/ci/check_policy.py --root .
+
+      - name: Validate source and release whitelist
+        run: python3 scripts/ci/check_site.py --root . --config deploy/test-release.json
+
+      - name: Run Python application tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run CI and edge configuration tests
+        run: python3 -m unittest discover -s scripts/ci -p "test_*.py" -v
+
+      - name: Run frontend tests
+        run: node --test tests/frontend/*.test.mjs
+
+      - name: Validate edge configuration and tests offline
+        run: |
+          python3 scripts/ci/security/validate_edge_config.py --root . --validate-only
+          python3 -m unittest discover -s scripts/ci/security -p "test_*.py" -v
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check assets/js/main.js
+          node --check assets/js/i18n.js
+
+      - name: Dry-build test release with non-routable placeholders
+        env:
+          TEST_FORM_ENDPOINT: https://d5d0000000000000000.apigw.yandexcloud.net/v1/leads
+          TEST_SMARTCAPTCHA_CLIENT_KEY: ysc1_00000000000000000000
+        run: |
+          python3 scripts/ci/build_release.py \
+            --root . \
+            --config deploy/test-release.json \
+            --output dist \
+            --manifest release-manifest.json \
+            --commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+          node --check dist/assets/js/main.js

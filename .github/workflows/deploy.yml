@@ -1,38 +1,162 @@
-name: Deploy to Yandex Cloud Storage
+name: Build and deploy test site
 
+# Existing action tags are intentionally unchanged: full-SHA pins require external verification.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      base_ref:
+        description: Full reviewed ancestor commit SHA for the policy version comparison
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: promakers-test-deploy
+  cancel-in-progress: false
+
 jobs:
-  deploy:
+  build-test-release:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    env:
-      AWS_ACCESS_KEY_ID: ${{ secrets.YC_ACCESS_KEY_ID }}
-      AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_SECRET_ACCESS_KEY }}
-      AWS_DEFAULT_REGION: ru-central1
+    environment: test
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Sync site to bucket
+      - name: Check policy synchronization and version bump
+        env:
+          POLICY_BASE_REF: ${{ github.event_name == 'push' && github.event.before || inputs.base_ref }}
+        run: python3 scripts/ci/check_policy.py --root .
+
+      - name: Validate source and release whitelist
+        run: python3 scripts/ci/check_site.py --root . --config deploy/test-release.json
+
+      - name: Run Python application tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Run CI and edge configuration tests
+        run: python3 -m unittest discover -s scripts/ci -p "test_*.py" -v
+
+      - name: Run frontend tests
+        run: node --test tests/frontend/*.test.mjs
+
+      - name: Validate edge configuration and tests offline
         run: |
-          aws s3 sync . "s3://${{ secrets.YC_BUCKET_NAME }}" \
+          python3 scripts/ci/security/validate_edge_config.py --root . --validate-only
+          python3 -m unittest discover -s scripts/ci/security -p "test_*.py" -v
+
+      - name: Check JavaScript syntax
+        run: |
+          node --check assets/js/main.js
+          node --check assets/js/i18n.js
+
+      - name: Build test release and manifest
+        env:
+          TEST_FORM_ENDPOINT: ${{ vars.TEST_FORM_ENDPOINT }}
+          TEST_SMARTCAPTCHA_CLIENT_KEY: ${{ vars.TEST_SMARTCAPTCHA_CLIENT_KEY }}
+        run: |
+          python3 scripts/ci/build_release.py \
+            --root . \
+            --config deploy/test-release.json \
+            --output dist \
+            --manifest release-manifest.json \
+            --commit "$GITHUB_SHA" \
+            --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT"
+          node --check dist/assets/js/main.js
+
+      - name: Package test release
+        run: |
+          ARCHIVE="site-test-${GITHUB_SHA}.tar.gz"
+          tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner -cf - -C dist . | gzip -n > "$ARCHIVE"
+          sha256sum "$ARCHIVE" > "$ARCHIVE.sha256"
+
+      - name: Upload immutable test artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: promakers-test-${{ github.sha }}
+          path: |
+            dist/
+            release-manifest.json
+            site-test-${{ github.sha }}.tar.gz
+            site-test-${{ github.sha }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy-test:
+    needs: build-test-release
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: test
+      url: ${{ vars.TEST_SITE_URL }}
+    steps:
+      - name: Checkout CI scripts
+        uses: actions/checkout@v4
+
+      - name: Download test artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: promakers-test-${{ github.sha }}
+          path: release
+
+      - name: Verify and unpack test artifact
+        run: |
+          cd release
+          sha256sum -c "site-test-${GITHUB_SHA}.tar.gz.sha256"
+          mkdir package
+          tar -xzf "site-test-${GITHUB_SHA}.tar.gz" -C package
+
+      - name: Validate test-only targets without network access
+        env:
+          TEST_BUCKET_NAME: ${{ vars.TEST_BUCKET_NAME }}
+          TEST_SITE_URL: ${{ vars.TEST_SITE_URL }}
+          TEST_FORM_ENDPOINT: ${{ vars.TEST_FORM_ENDPOINT }}
+        run: |
+          test -n "$TEST_BUCKET_NAME"
+          case "$TEST_BUCKET_NAME" in
+            *test*) ;;
+            *) echo "TEST_BUCKET_NAME must contain 'test' to prevent an accidental production deploy"; exit 1 ;;
+          esac
+          python3 scripts/ci/smoke_test.py \
+            --base-url "$TEST_SITE_URL" \
+            --manifest release/release-manifest.json \
+            --form-endpoint "$TEST_FORM_ENDPOINT" \
+            --check-form \
+            --validate-only
+
+      - name: Sync only the packaged release to the dedicated test bucket
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.YC_TEST_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.YC_TEST_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ru-central1
+          TEST_BUCKET_NAME: ${{ vars.TEST_BUCKET_NAME }}
+        run: |
+          aws s3api head-bucket \
+            --bucket "$TEST_BUCKET_NAME" \
+            --endpoint-url https://storage.yandexcloud.net
+          aws s3 sync release/package "s3://${TEST_BUCKET_NAME}" \
             --endpoint-url https://storage.yandexcloud.net \
             --delete \
-            --exclude ".git/*" \
-            --exclude ".github/*" \
-            --exclude ".gitignore" \
-            --exclude "README.md" \
-            --exclude "LICENSE" \
-            --cache-control "max-age=3600"
+            --cache-control "no-cache" \
+            --only-show-errors
+          python3 scripts/ci/verify_bucket.py \
+            --manifest release/release-manifest.json \
+            --bucket "$TEST_BUCKET_NAME"
 
-      - name: Verify deploy
+      - name: Run static and non-destructive form smoke tests
+        env:
+          TEST_SITE_URL: ${{ vars.TEST_SITE_URL }}
+          TEST_FORM_ENDPOINT: ${{ vars.TEST_FORM_ENDPOINT }}
         run: |
-          aws s3 ls "s3://${{ secrets.YC_BUCKET_NAME }}" \
-            --endpoint-url https://storage.yandexcloud.net \
-            --recursive | head -20
+          python3 scripts/ci/smoke_test.py \
+            --base-url "$TEST_SITE_URL" \
+            --manifest release/release-manifest.json \
+            --form-endpoint "$TEST_FORM_ENDPOINT" \
+            --check-form

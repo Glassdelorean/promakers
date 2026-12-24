@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "environment": "test",
+  "mode": "validate-only",
+  "deployment_allowed": false,
+  "description": "Normalized TEST reference policy, not an SWS API or Terraform payload. ARL Send to CAPTCHA is forbidden for this XHR endpoint.",
+  "binding": {
+    "openapi": "deploy/security/test-apigw-openapi.json",
+    "security_profile_id_placeholder": "__TEST_SWS_SECURITY_PROFILE_ID__"
+  },
+  "security_profile": {
+    "name": "promakers-test-leads-sws",
+    "default_base_rule": {
+      "action": "ALLOW"
+    },
+    "smart_protection": {
+      "traffic": "ALL",
+      "mode": "API",
+      "challenge": "NONE"
+    },
+    "arl_profile_name": "promakers-test-leads-arl"
+  },
+  "rules": [
+    {
+      "name": "test-leads-global-post",
+      "priority": 1000,
+      "dry_run": false,
+      "traffic": {
+        "http_method": "POST"
+      },
+      "request_counting": {
+        "grouping": "NONE"
+      },
+      "limit": {
+        "requests": 30,
+        "period_seconds": 60
+      },
+      "on_exceed": {
+        "action": "BLOCK_OVER_LIMIT",
+        "http_status": 429
+      }
+    },
+    {
+      "name": "test-leads-per-ip-post",
+      "priority": 2000,
+      "dry_run": false,
+      "traffic": {
+        "http_method": "POST"
+      },
+      "request_counting": {
+        "grouping": "PROPERTY",
+        "property": "IP_ADDRESS"
+      },
+      "limit": {
+        "requests": 5,
+        "period_seconds": 600
+      },
+      "on_exceed": {
+        "action": "TEMPORARY_BLOCK_ALL",
+        "http_status": 429,
+        "block_seconds": 600
+      }
+    }
+  ],
+  "captcha": {
+    "arl_send_to_captcha": false,
+    "owner": "APPLICATION_SMARTCAPTCHA"
+  }
+}

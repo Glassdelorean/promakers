@@ -18,5 +18,8 @@ npm-debug.log*
 dist/
 build/
 .cache/
+release-manifest.json
+deploy/artifacts/
+download/
 *.log
 *.tmp
