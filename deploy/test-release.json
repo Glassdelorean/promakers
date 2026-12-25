@@ -45,7 +45,8 @@
     ".github/workflows/deploy.yml",
     ".github/workflows/ci.yml",
     "deploy/test-release.json",
-    "deploy/policy.json"
+    "deploy/policy.json",
+    "deploy/acceptance"
   ],
   "max_file_bytes": 5000000,
   "max_total_bytes": 20000000

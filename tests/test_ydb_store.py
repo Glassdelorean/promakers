@@ -168,6 +168,21 @@ class YDBTimestampTests(unittest.TestCase):
                 self.assertEqual("SDK_TIMESTAMP", params["$expire"][1])
         self.assertTrue(tx.committed)
 
+    def test_counter_expiry_converts_window_end_from_epoch_seconds(self):
+        store, tx = self.store()
+        result = self.claim(store)
+        self.assertEqual("acquired", result.action)
+        counter_upserts = [
+            params for query, params in tx.calls if "UPSERT INTO `form_rate_counters`" in query
+        ]
+        self.assertEqual(4, len(counter_upserts))
+        for params in counter_upserts:
+            expected = datetime.fromtimestamp(params["$start"] + params["$window"], timezone.utc)
+            self.assertEqual(expected, params["$expire"][0])
+            self.assertEqual("SDK_TIMESTAMP", params["$expire"][1])
+            self.assertGreater(params["$expire"][0].timestamp(), self.now)
+        self.assertTrue(tx.committed)
+
     def test_lease_takeover_retypes_receipt_int_timestamps_without_extension(self):
         req = request_row(self.key, self.req_hash, self.captcha_hash, self.now, status="processing")
         receipt = receipt_row(

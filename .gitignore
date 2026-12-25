@@ -20,6 +20,8 @@ build/
 .cache/
 release-manifest.json
 deploy/artifacts/
+deploy/acceptance/*-evidence.json
+.acceptance-venv/
 download/
 *.log
 *.tmp

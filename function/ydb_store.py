@@ -196,7 +196,8 @@ class YDBStore:
                     "$subject": subject.subject_hash,
                     "$start": window_start,
                     "$count": count,
-                    "$expire": _timestamp(window_end),
+                    # window_end is Unix seconds; SDK row integers below are microseconds.
+                    "$expire": _timestamp(datetime.fromtimestamp(window_end, timezone.utc)),
                 },
             )
 

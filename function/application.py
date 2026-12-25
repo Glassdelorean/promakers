@@ -16,6 +16,15 @@ from store import rate_subjects, request_hash, token_hash
 from validation import parse_request
 
 
+def allowed_origin(event: Any, origins: dict[str, str]) -> str:
+    if not isinstance(event, dict) or not isinstance(event.get("headers"), dict):
+        return ""
+    for key, value in event["headers"].items():
+        if isinstance(key, str) and key.lower() == "origin" and value in origins:
+            return value
+    return ""
+
+
 class Application:
     def __init__(
         self,
@@ -34,15 +43,10 @@ class Application:
         self.clock = clock
 
     def _allowed_origin(self, event: Any) -> str:
-        if not isinstance(event, dict) or not isinstance(event.get("headers"), dict):
-            return ""
-        for key, value in event["headers"].items():
-            if isinstance(key, str) and key.lower() == "origin" and value in self.config.origins:
-                return value
-        return ""
+        return allowed_origin(event, self.config.origins)
 
+    @staticmethod
     def _response(
-        self,
         status: int,
         body: dict[str, Any] | None,
         origin: str = "",

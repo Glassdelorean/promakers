@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import os
 import threading
+import uuid
 
-from application import Application
+from application import Application, allowed_origin
 from config import Config
+from diagnostics import technical_exception
+from models import StoreUnavailable
 from providers import CompositeNotifier, LarkProvider, SmartCaptchaProvider, TelegramNotifier, WebhookNotifier
 
 
@@ -61,5 +64,27 @@ def get_application() -> Application:
     return _application
 
 
+def _initialization_response(event, request_id, status, code, retry_after=None):
+    try:
+        origins = Config.from_env().origins
+    except Exception:
+        origins = {}
+    return Application._response(
+        status,
+        {"ok": False, "code": code, "requestId": request_id},
+        allowed_origin(event, origins),
+        retry_after,
+    )
+
+
 def handler(event, context):
-    return get_application().handle(event, context)
+    request_id = str(uuid.uuid4())
+    try:
+        application = get_application()
+    except StoreUnavailable as error:
+        technical_exception("function_store_initialization_failed", error, request_id)
+        return _initialization_response(event, request_id, 503, "store_unavailable", 5)
+    except Exception as error:
+        technical_exception("function_initialization_failed", error, request_id)
+        return _initialization_response(event, request_id, 500, "internal_error")
+    return application.handle(event, context)
