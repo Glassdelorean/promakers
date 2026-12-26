@@ -4,7 +4,7 @@ set -euo pipefail
 FOLDER_ID="b1gp1j6el2mrbuet4pea"
 SOURCE_VERSION_ID="d4e9tbk705l6u9hh1gc5"
 RELEASE_COMMIT="7ea5761fdf59c81b62074d3829018f6522508ff8"
-EXPECTED_ZIP_SHA256="b523fa6c640926953cbf23866026f3ec14858f10fabf6eaedddb19b7fa856fa6"
+EXPECTED_CONTENT_SHA256="895ba19878e54c0d9411681105ae2a8b12d4c0b1d96e34659498a28d89bd9d1c"
 RUNTIME_SA_ID="ajegjf3mcfbq70d0dt6i"
 INVOKER_SA_ID="ajeo0mjcbkt5bput08ge"
 FUNCTION_NAME="promakers-prod-leads"
@@ -21,34 +21,42 @@ if ! git -C "$REPO_ROOT" diff --exit-code "$RELEASE_COMMIT" -- function >/dev/nu
   exit 2
 fi
 
-python3.12 - "$REPO_ROOT" "$SOURCE_ZIP" <<'PY'
+python3.12 - "$REPO_ROOT" "$SOURCE_ZIP" "$EXPECTED_CONTENT_SHA256" <<'PY'
 from pathlib import Path
+import hashlib
 import sys
 import zipfile
 
 root = Path(sys.argv[1]) / "function"
 out = Path(sys.argv[2])
+expected_content_sha256 = sys.argv[3]
 files = [
     "index.py", "application.py", "config.py", "diagnostics.py", "models.py",
     "providers.py", "store.py", "validation.py", "ydb_store.py", "requirements.txt",
 ]
+release = hashlib.sha256()
 with zipfile.ZipFile(out, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
     for name in files:
+        data = (root / name).read_bytes().replace(b"\r\n", b"\n")
+        release.update(name.encode("utf-8"))
+        release.update(b"\0")
+        release.update(hashlib.sha256(data).digest())
         info = zipfile.ZipInfo(name, date_time=(2026, 12, 25, 0, 0, 0))
         info.compress_type = zipfile.ZIP_DEFLATED
         info.external_attr = 0o100644 << 16
-        archive.writestr(info, (root / name).read_bytes())
+        archive.writestr(info, data)
 with zipfile.ZipFile(out) as archive:
     assert archive.namelist() == files
     assert archive.testzip() is None
+    for name in files:
+        archived = archive.read(name)
+        source = (root / name).read_bytes().replace(b"\r\n", b"\n")
+        assert archived == source, f"Archived content differs: {name}"
+actual_content_sha256 = release.hexdigest()
+if actual_content_sha256 != expected_content_sha256:
+    raise SystemExit(f"Unexpected function content SHA-256: {actual_content_sha256}")
+print(f"Verified reviewed function content: {actual_content_sha256}")
 PY
-
-actual_zip_sha256="$(sha256sum "$SOURCE_ZIP" | cut -d' ' -f1)"
-if [[ "$actual_zip_sha256" != "$EXPECTED_ZIP_SHA256" ]]; then
-  echo "Unexpected function package SHA-256: $actual_zip_sha256" >&2
-  exit 2
-fi
-echo "Verified reviewed function package: $actual_zip_sha256"
 
 if yc serverless function get --name "$FUNCTION_NAME" --folder-id "$FOLDER_ID" --format json >/dev/null 2>&1; then
   echo "Function $FUNCTION_NAME already exists; refusing to create a duplicate" >&2
