@@ -39,7 +39,7 @@ PY
   gateway_json="$(yc serverless api-gateway create \
     --name "$GATEWAY_NAME" \
     --folder-id "$FOLDER_ID" \
-    --openapi-spec "$RENDERED_SPEC" \
+    --spec "$RENDERED_SPEC" \
     --format json)"
 fi
 
